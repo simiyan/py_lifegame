@@ -1,33 +1,56 @@
+import argparse
+import sys
 import time
-from life_controller import controller
+from pathlib import Path
 
-# start the lifegame
-def life_game(x: int, y: int):
-    lc = controller(x, y)
-    lives = lc.summon_lives()
-    int_generation = 0
+if not __package__:
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-    # 機能の備忘録用関数
-    # forSystemExplain(lives)
-
-    while True:
-        int_generation += 1
-        lc.checkLivesStatus(lives, int_generation)
-        lives = lc.tell_around_status(lives)
-        lives = lc.go2next_generation(lives)
-
-        time.sleep(0.1)
+from lifegame.world import World, initial_positions
 
 
-# 機能の備忘録用関数
-def forSystemExplain(lives):
-    # life objectのlist(world全体)
-    print(type(lives))
-    # 1行目の辞書list
-    print(type(lives[0]))
-    # 1行目key'0'のlife object本体
-    print(type(lives[0][0]))
+def life_game(x: int, y: int, *, steps=None, interval=0.1,
+              seed=None, pattern="random", show_survivors=False):
+    world = World(x, y)
+    world.seed(initial_positions(x, y, pattern, seed))
+
+    def display():
+        print(f"{world.generation}世代")
+        print(world.render())
+
+    display()
+    while steps is None or world.generation < steps:
+        if interval:
+            time.sleep(interval)
+        events = world.step()
+        display()
+        for event in events:
+            if event.action == "生存" and not show_survivors:
+                continue
+            print(event.message())
 
 
-if __name__ == '__main__':
-    life_game(10, 10)
+def main():
+    parser = argparse.ArgumentParser(description="住人の誕生と死を観察するライフゲーム")
+    parser.add_argument("--width", type=int, default=10)
+    parser.add_argument("--height", type=int, default=10)
+    parser.add_argument("--steps", type=int)
+    parser.add_argument("--interval", type=float, default=0.1)
+    parser.add_argument("--seed", type=int)
+    parser.add_argument("--pattern", choices=("random", "blinker"), default="random")
+    parser.add_argument("--show-survivors", action="store_true")
+    args = parser.parse_args()
+    if (args.steps is not None and args.steps < 0) or args.interval < 0:
+        parser.error("stepsとintervalは0以上にしてください。")
+    try:
+        life_game(args.width, args.height, steps=args.steps,
+                  interval=args.interval, seed=args.seed, pattern=args.pattern,
+                  show_survivors=args.show_survivors)
+    except ValueError as error:
+        parser.error(str(error))
+    except KeyboardInterrupt:
+        pass
+
+
+if __name__ == "__main__":
+    main()
