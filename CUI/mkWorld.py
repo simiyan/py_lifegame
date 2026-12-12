@@ -1,13 +1,14 @@
 import time
 from life_controller import controller
 
-# start the lifegame
+# 盤面を表示し、近傍を数えてから、準備済みの次状態を反映する。
+# Each tick renders the board, counts neighbors, and applies pending states.
 def life_game(x: int, y: int):
     lc = controller(x, y)
     lives = lc.summon_lives()
     int_generation = 0
 
-    # 機能の備忘録用関数
+    # Optional debug helper: inspect the board structure.
     # forSystemExplain(lives)
 
     while True:
@@ -19,13 +20,10 @@ def life_game(x: int, y: int):
         time.sleep(0.1)
 
 
-# 機能の備忘録用関数
+# Debug helper: print the board, row, and cell types.
 def forSystemExplain(lives):
-    # life objectのlist(world全体)
     print(type(lives))
-    # 1行目の辞書list
     print(type(lives[0]))
-    # 1行目key'0'のlife object本体
     print(type(lives[0][0]))
 
 

@@ -1,36 +1,32 @@
 import random
 
 
+# 次状態を計算する処理と、現在の状態に反映する処理を分ける。
+# Compute the next state separately from applying it.
 class life:
     manual_mode = "manual"
     auto_mode = "auto"
 
-    # modeと世界上の配置(座標)をset
     def __init__(self, x, y, mode):
-        # 自己の配列上の座標
+        # Coordinates are stored as (row, column).
         self.place = (x, y)
 
-        # 初期のlifeのstatus
-        # 手動：pass
-        # 自動：擬似乱数で各life生成時に設定
+        # Manual initialization is not implemented.
         if self.manual_mode == mode:
             pass
 
         elif self.auto_mode == mode:
             self.current_status = random.randint(0, 1)
 
-        # 次のlifeのstatus
         self.next_status = 0
 
-    # 自己のステータス[生or死]を返却
     def tell_status(self):
         return self.current_status
 
-    # 自己の場所[座標]を返却
     def tell_place(self):
         return self.place
 
-    # aroud_sum[周辺のstatus合計値]の結果を受けてnext_statusを決める。
+    # Store the next state and return it with its display reason.
     def change_status(self, around_sum):
         result = 0
         reason = ""
@@ -48,6 +44,5 @@ class life:
         self.next_status = result
         return (result, reason)
 
-    # 世代を進める
     def my_life_tick(self):
         self.current_status = self.next_status
