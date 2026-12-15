@@ -1,6 +1,39 @@
-# py_lifegame_gui
+# py_lifegame
 
-Lifegame-GUI with python
+Conwayのライフゲームを、盤面の模様だけでなく「誰が生まれ、なぜいなくなったか」を観察する箱庭として実装する。マスは住所で、1のときだけ住人がいる。生存中は同じ住人、0になったら盤面から消え、同じ場所に次に生まれるのは別の住人。
+
+## 起動
+
+Python 3.10 以降。端末版は標準ライブラリだけで動く。
+
+```sh
+python CUI/mkWorld.py --width 5 --height 5 --pattern blinker --steps 2 --interval 0 --show-survivors
+```
+
+GUI：
+
+```sh
+python -m pip install -r requirements-gui.txt
+python -m GUI.pictui_call
+```
+
+開始前はセルをクリックして初期配置を編集できる。「初期配置」でランダム／ブリンカーを選択し、開始後は住人の名前・誕生世代をセルにカーソルを置いて確認できる。世代ごとの誕生と死亡理由はログに表示する。停止ボタンで一時停止・再開、リセットで盤面を空にして初期配置をやり直せる。画像とリセット時に書き出す動画は `my_life_diary/` の実行ごとのフォルダーに保存する。
+
+## 構成
+
+- `lifegame/residents.py`：住人と次状態のルール。
+- `lifegame/world.py`：生きている住人のみを保持する盤面、同時世代更新、初期配置、イベント。CUIとGUIの両方が同じ `World` を使用する。
+- `CUI/mkWorld.py` / `GUI/pictui_call.py`：同じ盤面を端末／Qtで表示し、それぞれの操作を受け付ける。GUI側でルールを再実装しない。
+
+```sh
+python -m unittest discover -s tests -v
+```
+
+GUI依存がない場合はGUIテストだけスキップされる。現行版では初期盤面を第0世代とする。ブリンカーは2世代で同じ形に戻るが、端の住人は別名になる。三すくみや住人ごとの物語の追加は今後の案。
+
+## 変更の由来
+
+元の端末版と構想は [masterの旧README](https://github.com/simiyan/py_lifegame/blob/f6cb1eae97107dd7c018278a6dfef69ff7713beb/README.md)、元のQt画面と素材は [GUIfixedの履歴](https://github.com/simiyan/py_lifegame/tree/8e4d24c86af6a6b3fc3375f21284338074edae68) にある。現行版の住人モデル・共通化・テスト・起動案内は、ユーザーの設計方針に沿って OpenAI のアシスタント「ほたる」が実装した。統合コミットのメッセージにもその旨を記載している。
 
 ## 初代ライフゲームの履歴 / Original Life Game snapshots
 
@@ -51,124 +84,4 @@ GitHubにも反映するなら、書き込み権限で認証したうえで、�
 git push --atomic origin refs/tags/history/split-cui refs/tags/history/split-gui refs/tags/history/combined-no-residents
 ```
 
-## 0.このreadmeについて
-
-下記内容を記載する.随時追加.
-・依存pkg
-・仕様
-・Lifegameとは
-・今後の修正point
-・注意点
-
-### 0.1 依存package
-
-CUIverは依存packageなし
-
-### 0.2 使い方
-
-- CUI-ver  
-mkWorld.pyを実行することで,デバッグコンソールでライフゲームが実行される.  
-worldサイズはmainでcallしているlife_game()の引数の調整で変更可能.  
-世代交代の間隔はlife_game()/time.sleep()の引数の調整で変更可能.  
-[いずれ設定値にしたい]
-
-## 1.仕様
-
-### 1.1 基本ルール
-
-- lifegameのルールに則る
-  - 過疎：　あるセルXに隣接する生きたセルが0から1個の場合，「過疎」により，Xは「死」状態となる．
-  - 維持：　あるセルXに隣接する生きたセルが２個の場合，セルXの状態は変化しない．つまり，元が「死」なら次の状態は「死」であり，元が「生」なら次の状態も「生」となる．
-  - 誕生：　あるセルXに隣接する生きたセルが3個の場合，Xは無条件に「生」状態となる．
-  - 過密：　あるセルXに隣接する生きたセルが4個以上の場合：「過密」により，Xは「死」状態となる．
-
-### 1.2 プログラム仕様
-
-- 登場人物(クラス)は以下の通り.
-  - 1.1のルールに従って動くlife[lives]
-  - lifeに世代交代等の指示を出す,worldの監視者[life_controller]
-  - lifeが存在するworld[mkWorld]
-
-## 2.仕様の詳細
-
-### 2.1 lives
-
-- lifeは命である.  
-- 「どこにいる」と,  
-  「生きている/死んでいる」と,  
-  「周りの生死により,次世代はどうする」がわかる.  
-- よって次の機能を持つ.
-  - 初期statusは各lifeがrandomに決定する
-  - 現在のstatus[生or死]を聞かれたら答える
-  - 現在の場所[座標]を聞かれたら答える
-  - 周辺のstatusの様子を聞き,次世代のstatusを決める
-  - 次世代のstatusに進める
-
-### 2.2 life_controller
-
-- worldの監視者[life_controller]は次の機能を持つ.  
-  - lifeの召喚
-  - 各lifeのstatus調査
-    - とあるlifeの周辺座標のlist up
-    - list upされた周辺座標から合計値を計算
-  - 各lifeに世代交代を指示
-  - 各lifeからstatusを聞き出して表示
-
-### 2.3 mkWorld
-
-- world[mkWorld]は世界である.
-- 「永続する」  
-  「東西と南北に広がる」  
-  「時間で移り変わる」特徴がある.  
-- よって次の機能を持つ  
-  - 任意の方向x, yに世界を展開する
-  - 永続ループする
-  - 一定時間ごとに監視者にlifeのstatusを変化させる
-  - 実際に各オブジェクトを所持するのは,このクラス
-
-## 3.将来的な追加点・変更点など
-
-### 3.1 追加したいこと
-
-追加したいことを記載していく.
-・ロジック系の追加はCUIverで追加し, 完成後に  
-GUIverに展開する方針がいいと思う.
-・ロジックに影響がない,  
-見た目の追加はGUIverに追加する方針がいいと思う.
-
-#### 3.1.1 ロジック系の追加
-
-1. lifeに「3すくみの関係」を追加した時の変化をみる
-
-#### 3.1.2 グラフィック系の追加
-
-1. status変化理由の表示
-2. lifeにrandomな氏名を与える  
-   1. 1,2を合わせると「山田太郎は維持により生存した」のようなメッセージが表示される
-3. status変化理由の充実
-   1. 過疎 → 寂しくて, 維持:1 → 楽しくて  
-   のように理由に人間味を持たせる
-4. 有名なlifegameの変化パターンをautoで初期配置させる  
-   例：「グライダー銃」「シュシュポッポ列車」
-
-## 99.その他
-
-- 2020/09/04 PEP8チェックツール,flake8を適用してみた
-  - 見つかった数：全ファイル中で53個
-    - 一番多かったもの
-      - W293 blank line contains whitespace(30個)
-      - 理由
-        - VScodeの自動indent機能のため.(改行すると勝手にindentしてくれる)
-    - 他 blank lineやwhitespaceが目立つ
-      - E211 whitespace before '('
-      - E225 missing whitespace around operator
-      - E301 expected 1 blank line, found [0-9]
-      - E302 expected 2 blank lines, found [0-9]
-      - E303 too many blank lines (5)
-      - E305 expected 2 blank lines after class or function definition, found 0
-      - E401 multiple imports on one line
-      - F401 '*' imported but unused
-      - F841 local variable 'change_result' is assigned to but never used
-      - W291 trailing whitespace
-      - W292 no newline at end of file
-      - W391 blank line at end of file
+旧CUI専用の回帰テストは分離時代のCUIと合成版の保存点に収録。現行版のテストでは小盤面の全配置と、CUI・GUIの表示を確認する。

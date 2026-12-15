@@ -1,0 +1,198 @@
+"""Qt front end for the same World used by the terminal."""
+
+import sys
+from datetime import datetime
+from pathlib import Path
+
+from PySide6 import QtCore, QtGui
+from PySide6.QtWidgets import QApplication, QWidget
+
+ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
+if __package__:
+    from .pictbox import Ui_Dialog
+    from .QLabel_Clickable import QLabel_Clickable
+else:
+    sys.path.insert(0, str(ROOT))
+    from pictbox import Ui_Dialog
+    from QLabel_Clickable import QLabel_Clickable
+
+from lifegame.world import World, initial_positions
+
+
+class WorldUI(QWidget):
+    cell_size = 25
+
+    def __init__(self, width=20, height=20, parent=None, capture_root=None):
+        super().__init__(parent)
+        self.world = World(width, height)
+        self.pending = set()
+        self.active = False
+        self.capture_dir = None
+        self.capture_root = Path(capture_root or "my_life_diary")
+        self.cells = {}
+        self.ui = Ui_Dialog()
+        self.ui.setupUi(self)
+        self.setWindowTitle("ライフゲーム")
+        self.resize(max(450, width * self.cell_size + 20),
+                    height * self.cell_size + 150)
+        self.ui.txtLifeStatus.document().setMaximumBlockCount(1500)
+        self.ui.cmbInitialData.clear()
+        self.ui.cmbInitialData.addItem("ランダム", "random")
+        self.ui.cmbInitialData.addItem("ブリンカー", "blinker")
+        self.ui.btnRandomSet.setText("初期配置")
+        self.pixmaps = {
+            False: QtGui.QPixmap(str(ROOT / "resources" / "batsu25.png")),
+            True: QtGui.QPixmap(str(ROOT / "resources" / "maru25.png")),
+        }
+        for row in range(height):
+            for col in range(width):
+                pos = (row, col)
+                label = QLabel_Clickable(self)
+                label.setGeometry(10 + col * self.cell_size,
+                                  135 + row * self.cell_size,
+                                  self.cell_size, self.cell_size)
+                label.clicked.connect(lambda pos=pos: self.toggle_cell(pos))
+                self.cells[pos] = label
+
+        self.timer = QtCore.QTimer(self)
+        self.timer.setInterval(100)
+        self.timer.timeout.connect(self.game_tick)
+        self.ui.btnWorldTick.clicked.connect(self.start)
+        self.ui.btnRandomSet.clicked.connect(self.set_pattern)
+        self.ui.btnStopPause.clicked.connect(self.pause_resume)
+        self.ui.btnReset.clicked.connect(self.reset)
+        self.ui.btnStopPause.setEnabled(False)
+        self.render()
+
+    def render(self):
+        self.ui.lblGeneration.setText(f"{self.world.generation}世代")
+        for pos, label in self.cells.items():
+            resident = self.world.residents.get(pos)
+            alive = resident is not None if self.active else pos in self.pending
+            label.setPixmap(self.pixmaps[alive])
+            label.setToolTip(
+                f"{resident.name}（{resident.born_at}世代に誕生）" if resident else ""
+            )
+
+    def toggle_cell(self, pos):
+        if not self.active:
+            self.pending.symmetric_difference_update({pos})
+            self.render()
+
+    def set_pattern(self):
+        if self.active:
+            return
+        try:
+            self.pending = initial_positions(self.world.width, self.world.height,
+                                             self.ui.cmbInitialData.currentData())
+        except ValueError as error:
+            self.ui.txtLifeStatus.append(str(error))
+            return
+        self.render()
+
+    def start(self):
+        if self.active:
+            return
+        self.world.seed(self.pending)
+        self.active = True
+        self.ui.lblWorldNo.setText(str(int(self.ui.lblWorldNo.text()) + 1))
+        self.ui.btnWorldTick.setEnabled(False)
+        self.ui.btnRandomSet.setEnabled(False)
+        self.ui.btnStopPause.setEnabled(True)
+        self.capture_dir = self.capture_root / datetime.now().strftime("%Y-%m-%d_%H-%M-%S-%f")
+        try:
+            self.capture_dir.mkdir(parents=True)
+        except OSError as error:
+            self.ui.txtLifeStatus.append(f"画像保存を開始できません: {error}")
+            self.capture_dir = None
+        self.render()
+        self.timer.start()
+
+    def game_tick(self):
+        if not self.active:
+            return
+        events = self.world.step()
+        self.render()
+        for event in events:
+            if event.action != "生存":
+                self.ui.txtLifeStatus.append(event.message())
+        if self.capture_dir:
+            path = self.capture_dir / f"{self.world.generation:09d}.jpg"
+            if not self.grab().save(str(path)):
+                self.ui.txtLifeStatus.append(f"画像を保存できません: {path.name}")
+                # Keep any previously captured images available for export.
+                self.timer.stop()
+
+    def pause_resume(self):
+        if self.active:
+            if self.timer.isActive():
+                self.timer.stop()
+            else:
+                self.timer.start()
+
+    def reset(self):
+        self.timer.stop()
+        self.ui.txtLifeStatus.clear()
+        message = self.save_video()
+        self.world = World(self.world.width, self.world.height)
+        self.pending.clear()
+        self.active = False
+        self.capture_dir = None
+        self.ui.btnWorldTick.setEnabled(True)
+        self.ui.btnRandomSet.setEnabled(True)
+        self.ui.btnStopPause.setEnabled(False)
+        self.render()
+        if message:
+            self.ui.txtLifeStatus.append(message)
+
+    def save_video(self):
+        if self.capture_dir is None:
+            return None
+        images = sorted(self.capture_dir.glob("*.jpg"))
+        if not images:
+            return None
+        try:
+            import cv2
+        except ImportError:
+            return f"動画保存にはOpenCVが必要です。画像は保持: {self.capture_dir}"
+        path = self.capture_dir / "lifegame.mp4"
+        size = (500, 636)
+        writer = cv2.VideoWriter(str(path), cv2.VideoWriter_fourcc(*"mp4v"),
+                                 10.0, size)
+        if not writer.isOpened():
+            writer.release()
+            return f"動画を保存できません。画像は保持: {self.capture_dir}"
+        try:
+            for image in images:
+                frame = cv2.imread(str(image))
+                if frame is None:
+                    return f"一部の画像を読み込めません。画像は保持: {self.capture_dir}"
+                writer.write(cv2.resize(frame, size))
+        except cv2.error as error:
+            return f"動画保存に失敗しました。画像は保持: {error}"
+        finally:
+            writer.release()
+        # Encoder success is checked before honoring the user's cleanup checkbox.
+        capture = cv2.VideoCapture(str(path))
+        try:
+            decodable, _ = capture.read()
+            counted = int(capture.get(cv2.CAP_PROP_FRAME_COUNT))
+        finally:
+            capture.release()
+        if not decodable or counted != len(images):
+            return f"動画の検証に失敗しました。画像は保持: {self.capture_dir}"
+        if self.ui.chkRemovePict.isChecked():
+            for image in images:
+                image.unlink()
+        return f"動画を保存しました: {path}"
+
+
+def main():
+    app = QApplication(sys.argv)
+    window = WorldUI()
+    window.show()
+    return app.exec()
+
+
+if __name__ == "__main__":
+    sys.exit(main())

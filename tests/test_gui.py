@@ -1,0 +1,93 @@
+import os
+import re
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+try:
+    from PySide6.QtWidgets import QApplication
+except ImportError:
+    QApplication = None
+
+
+
+@unittest.skipIf(QApplication is None, "GUI dependencies are not installed")
+class GuiTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.app = QApplication.instance() or QApplication([])
+
+    def test_gui_matches_actual_cli_for_three_frames(self):
+        from GUI.pictui_call import WorldUI
+
+        with tempfile.TemporaryDirectory() as root:
+            window = WorldUI(5, 5, capture_root=root)
+            try:
+                window.show()
+                self.app.processEvents()
+                self.assertFalse(window.pixmaps[True].isNull())
+                self.assertFalse(window.pixmaps[False].isNull())
+                window.cells[(0, 0)].clicked.emit()
+                self.assertIn((0, 0), window.pending)
+                window.ui.cmbInitialData.setCurrentIndex(1)
+                window.ui.btnRandomSet.click()
+                window.ui.btnWorldTick.click()
+                window.ui.btnStopPause.click()
+                self.assertFalse(window.timer.isActive())
+                cli = subprocess.run(
+                    [sys.executable, str(Path(__file__).resolve().parents[1] / "CUI" / "mkWorld.py"),
+                     "--width", "5", "--height", "5", "--pattern", "blinker",
+                     "--steps", "2", "--interval", "0"],
+                    check=True, capture_output=True, encoding="utf-8", timeout=5,
+                )
+                sections = re.split(r"(?m)^(\d+世代)\n", cli.stdout)
+                self.assertEqual(sections[0], "")
+                self.assertEqual(sections[1::2], ["0世代", "1世代", "2世代"])
+                center = window.world.residents[(2, 2)]
+                left = window.world.residents[(2, 1)]
+                output = []
+                alive = window.pixmaps[True].toImage()
+                dead = window.pixmaps[False].toImage()
+                for step, (header, body) in enumerate(zip(sections[1::2], sections[2::2])):
+                    if step:
+                        window.game_tick()
+                    self.assertEqual(window.ui.lblGeneration.text(), header)
+                    rows = []
+                    for r in range(5):
+                        row = []
+                        for c in range(5):
+                            img = window.cells[(r, c)].pixmap().toImage()
+                            self.assertTrue(img == alive or img == dead)
+                            row.append("1" if img == alive else "0")
+                        rows.append("".join(row))
+                    lines = body.splitlines()
+                    self.assertEqual(rows, lines[:5])
+                    output.extend(lines[5:])
+                    self.assertIs(window.world.residents[(2, 2)], center)
+                    if step == 1:
+                        self.assertNotIn((2, 1), window.world.residents)
+                self.assertNotEqual(window.world.residents[(2, 1)].name, left.name)
+                self.assertEqual(window.ui.txtLifeStatus.toPlainText().splitlines(), output)
+                self.assertIn(center.name, window.cells[(2, 2)].toolTip())
+                self.assertEqual(len(list(Path(root).glob("*/*.jpg"))), 2)
+                window.ui.btnReset.click()
+                self.assertEqual(window.world.residents, {})
+                self.assertEqual(window.world.generation, 0)
+                self.assertFalse(window.active)
+                try:
+                    import cv2
+                except ImportError:
+                    self.assertFalse(list(Path(root).glob("*/*.mp4")))
+                else:
+                    videos = list(Path(root).glob("*/*.mp4"))
+                    self.assertEqual(len(videos), 1)
+                    result = cv2.VideoCapture(str(videos[0]))
+                    try:
+                        self.assertTrue(result.read()[0])
+                    finally:
+                        result.release()
+            finally:
+                window.close()

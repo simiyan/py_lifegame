@@ -3,3 +3,7 @@
 *.mp4
 resources/old/maru.jpg
 resources/old/batsu.jpg
+
+# Generated captures and Python bytecode
+my_life_diary/
+__pycache__/
