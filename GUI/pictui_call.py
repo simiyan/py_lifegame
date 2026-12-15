@@ -5,7 +5,9 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui
-from PySide6.QtWidgets import QApplication, QLabel, QListWidget, QWidget
+from PySide6.QtWidgets import (
+    QApplication, QLabel, QListWidget, QPushButton, QWidget,
+)
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 if __package__:
@@ -43,7 +45,7 @@ class WorldUI(QWidget):
         self.follow_status.setGeometry(10, 61, 410, 24)
         self.ui.txtLifeStatus.move(self.ui.txtLifeStatus.x(), 88)
         diary_title = QLabel("観察日誌", self)
-        diary_title.setGeometry(10, 160, 410, 20)
+        diary_title.setGeometry(10, 160, 300, 20)
         self.diary = QListWidget(self)
         self.diary.setAccessibleName("観察日誌")
         self.diary.setGeometry(10, 181, 411, 64)
@@ -74,6 +76,10 @@ class WorldUI(QWidget):
         self.ui.btnStopPause.clicked.connect(self.pause_resume)
         self.ui.btnReset.clicked.connect(self.reset)
         self.ui.btnStopPause.setEnabled(False)
+        self.step_button = QPushButton("1世代進める", self)
+        self.step_button.setGeometry(320, 158, 100, 23)
+        self.step_button.clicked.connect(self.step_once)
+        self._refresh_step_button()
         self.render()
 
     def render(self):
@@ -138,6 +144,7 @@ class WorldUI(QWidget):
             self.capture_dir = None
         self.render()
         self.timer.start()
+        self._refresh_step_button()
 
     def game_tick(self):
         if not self.active:
@@ -163,6 +170,7 @@ class WorldUI(QWidget):
                 self.ui.txtLifeStatus.append(f"画像を保存できません: {path.name}")
                 # Keep any previously captured images available for export.
                 self.timer.stop()
+                self._refresh_step_button()
 
     def _record_observation(self, generation: int, message: str) -> None:
         """Add an event or extend the last identical adjacent entry.
@@ -189,6 +197,16 @@ class WorldUI(QWidget):
                 self.timer.stop()
             else:
                 self.timer.start()
+            self._refresh_step_button()
+
+    def _refresh_step_button(self):
+        """Allow manual steps only after starting and while paused."""
+        self.step_button.setEnabled(self.active and not self.timer.isActive())
+
+    def step_once(self):
+        """Advance using the usual tick without restarting automatic play."""
+        if self.active and not self.timer.isActive():
+            self.game_tick()
 
     def reset(self):
         self.timer.stop()
@@ -205,6 +223,7 @@ class WorldUI(QWidget):
         self.ui.btnWorldTick.setEnabled(True)
         self.ui.btnRandomSet.setEnabled(True)
         self.ui.btnStopPause.setEnabled(False)
+        self._refresh_step_button()
         self.render()
         if message:
             self.ui.txtLifeStatus.append(message)

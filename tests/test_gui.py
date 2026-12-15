@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
@@ -104,6 +105,64 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(window.diary.item(0).text(), f"3世代：{new}: 死亡（過疎）")
             window.ui.btnReset.click()
             self.assertEqual(window.diary.count(), 0)
+
+    def test_step_button_only_advances_a_paused_world(self):
+        """Use the public controls without starting the clock on a step."""
+        from GUI.pictui_call import WorldUI
+
+        with tempfile.TemporaryDirectory() as root:
+            window = WorldUI(5, 5, capture_root=root)
+            self.addCleanup(window.close)
+            step = window.step_button
+            self.assertFalse(step.isEnabled())
+            step.click()
+            self.assertEqual(window.world.generation, 0)
+
+            window.ui.cmbInitialData.setCurrentIndex(1)
+            window.ui.btnRandomSet.click()
+            window.ui.btnWorldTick.click()
+            self.assertTrue(window.timer.isActive())
+            self.assertFalse(step.isEnabled())
+            step.click()
+            self.assertEqual(window.world.generation, 0)
+
+            window.ui.btnStopPause.click()
+            self.assertTrue(step.isEnabled())
+            self.assertEqual(window.world.generation, 0)
+            old = window.world.residents[(2, 1)].name
+            window.cells[(2, 1)].clicked.emit()
+            for generation in (1, 2):
+                step.click()
+                self.assertEqual(window.world.generation, generation)
+                self.assertFalse(window.timer.isActive())
+            self.assertNotEqual(window.world.residents[(2, 1)].name, old)
+            self.assertEqual(window.diary.count(), 1)
+            self.assertEqual(window.diary.item(0).text(), f"1世代：{old}: 死亡（過疎）")
+            self.assertEqual(len(list(Path(root).glob("*/*.jpg"))), 2)
+
+            window.ui.btnStopPause.click()
+            self.assertTrue(window.timer.isActive())
+            self.assertFalse(step.isEnabled())
+            window.ui.btnReset.click()
+            self.assertFalse(step.isEnabled())
+            self.assertFalse(window.timer.isActive())
+            self.assertEqual(window.world.generation, 0)
+
+    def test_capture_failure_pauses_without_removing_existing_frames(self):
+        """A save error leaves the world paused and keeps earlier captures."""
+        with tempfile.TemporaryDirectory() as root:
+            window = self.start_blinker(root)
+            window.ui.btnStopPause.click()
+            window.game_tick()
+            first_frame = window.capture_dir / "000000001.jpg"
+            saved_bytes = first_frame.read_bytes()
+            with patch.object(window, "grab") as grab:
+                grab.return_value.save.return_value = False
+                window.game_tick()
+            self.assertFalse(window.timer.isActive())
+            self.assertTrue(window.step_button.isEnabled())
+            self.assertIn("画像を保存できません", window.ui.txtLifeStatus.toPlainText())
+            self.assertEqual(first_frame.read_bytes(), saved_bytes)
 
     def test_gui_matches_actual_cli_for_three_frames(self):
         from GUI.pictui_call import WorldUI
