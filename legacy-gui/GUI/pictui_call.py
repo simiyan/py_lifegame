@@ -5,10 +5,13 @@ import cv2
 from pathlib import Path
 from PySide6.QtWidgets import QApplication, QWidget
 
-sys.path.append(str(Path(__file__).resolve().parent.parent))
+ARCHIVE_ROOT = Path(__file__).resolve().parents[2]
+# Import the same controller and cell classes as the terminal entry point.
+sys.path.insert(0, str(ARCHIVE_ROOT / "CUI"))
 
 from PySide6 import QtGui as gui, QtCore
-from CUI.life_controller import controller
+from life_controller import controller
+from lives import life
 
 from pictbox import Ui_Dialog
 from QLabel_Clickable import QLabel_Clickable
@@ -131,7 +134,9 @@ class WorldUI(QWidget):
             for x, status in enumerate(row):
                 label_name = f"{self.static_label_name}{x}_{y}"
                 img_path = self.static_alive_pict if status == 1 else self.static_dead_pict
-                self.dictLabel[label_name].setPixmap(gui.QPixmap(str(img_path)))
+                label = self.dictLabel[label_name]
+                label.change_status(status)
+                label.setPixmap(gui.QPixmap(str(img_path)))
 
     def label_reverse_status(self, status, imglbl: QLabel_Clickable):
         """ 与えられたstatusによって、画像とstatusを反転させる """
@@ -171,7 +176,9 @@ class WorldUI(QWidget):
         self.lives = self.lw.tell_around_status(self.lives)
 
         # life_statusをlabel_statusに反映
-        label_status_list = self.lw.collect_lives_status(self.lives)
+        label_status_list = [
+            [cell.tell_status() for cell in row.values()] for row in self.lives
+        ]
 
         # labels_statusによりstatusと画像を更新する
         self.labels_chg_status(label_status_list)
@@ -286,7 +293,17 @@ class WorldUI(QWidget):
 
             # コントローラーを生成し、ライフゲームを開始
             self.lw = controller(init_world[0], init_world[1])
-            self.lives = self.lw.summon_lives("manual", label_status_list)
+            # The terminal seeds randomly. Build the GUI's manual seed with
+            # the same cell class, without touching the terminal initializer.
+            self.lives = []
+            for y, row in enumerate(label_status_list):
+                cells = {}
+                for x, status in enumerate(row):
+                    cell = life(y, x, "manual")
+                    cell.current_status = status
+                    cells[x] = cell
+                self.lives.append(cells)
+            self.lw.field_of_lives_row = self.lives
 
             # **初期盤面を UI に反映**
             self.labels_chg_status(label_status_list)
@@ -306,7 +323,8 @@ class WorldUI(QWidget):
     def clear_board(self):
         """ 盤面をリセットし、すべてのセルを初期状態に戻す """
         for label in self.dictLabel.values():
-            label.setPixmap(gui.QPixmap(self.static_dead_pict))  # 死の状態の画像を設定
+            label.change_status(0)
+            label.setPixmap(gui.QPixmap(str(self.static_dead_pict)))  # 死の状態の画像を設定
         self.ui.lblGeneration.setText("0" + self.static_generation)  # 世代数をリセット
 
 
