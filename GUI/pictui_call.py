@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui
-from PySide6.QtWidgets import QApplication, QLabel, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QListWidget, QWidget
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 if __package__:
@@ -32,15 +32,21 @@ class WorldUI(QWidget):
         self.capture_root = Path(capture_root or "my_life_diary")
         self.cells = {}
         self.followed_name = None
+        self._last_observation: tuple[int, int, str] | None = None
         self.ui = Ui_Dialog()
         self.ui.setupUi(self)
         self.setWindowTitle("ライフゲーム")
         self.resize(max(450, width * self.cell_size + 20),
-                    height * self.cell_size + 180)
+                    height * self.cell_size + 265)
         self.follow_status = QLabel(self.follow_prompt, self)
         self.follow_status.setAccessibleName("住人の追跡")
         self.follow_status.setGeometry(10, 61, 410, 24)
         self.ui.txtLifeStatus.move(self.ui.txtLifeStatus.x(), 88)
+        diary_title = QLabel("観察日誌", self)
+        diary_title.setGeometry(10, 160, 410, 20)
+        self.diary = QListWidget(self)
+        self.diary.setAccessibleName("観察日誌")
+        self.diary.setGeometry(10, 181, 411, 64)
         self.ui.txtLifeStatus.document().setMaximumBlockCount(1500)
         self.ui.cmbInitialData.clear()
         self.ui.cmbInitialData.addItem("ランダム", "random")
@@ -55,7 +61,7 @@ class WorldUI(QWidget):
                 pos = (row, col)
                 label = QLabel_Clickable(self)
                 label.setGeometry(10 + col * self.cell_size,
-                                  164 + row * self.cell_size,
+                                  250 + row * self.cell_size,
                                   self.cell_size, self.cell_size)
                 label.clicked.connect(lambda pos=pos: self.cell_clicked(pos))
                 self.cells[pos] = label
@@ -91,7 +97,9 @@ class WorldUI(QWidget):
             return
 
         resident = self.world.residents.get(pos)
-        if resident is not None:
+        if resident is not None and resident.name != self.followed_name:
+            self.diary.clear()
+            self._last_observation = None
             self.followed_name = resident.name
             self.follow_status.setText(
                 f"追跡中：{resident.name}（{resident.born_at}世代に誕生）"
@@ -142,6 +150,7 @@ class WorldUI(QWidget):
                 if event.action != "生存":
                     self.ui.txtLifeStatus.append(message)
                 if event.name == self.followed_name:
+                    self._record_observation(self.world.generation, message)
                     if event.action == "死亡":
                         self.followed_name = None
                         message += "／追跡終了"
@@ -154,6 +163,25 @@ class WorldUI(QWidget):
                 self.ui.txtLifeStatus.append(f"画像を保存できません: {path.name}")
                 # Keep any previously captured images available for export.
                 self.timer.stop()
+
+    def _record_observation(self, generation: int, message: str) -> None:
+        """Add an event or extend the last identical adjacent entry.
+
+        Args:
+            generation: Tick at which the event occurred.
+            message: Name, outcome, and reason, without a cell reference.
+        """
+        previous = self._last_observation
+        start = generation
+        if previous and previous[1] + 1 == generation and previous[2] == message:
+            start = previous[0]
+            self.diary.item(self.diary.count() - 1).setText(
+                f"{start}〜{generation}世代：{message}"
+            )
+        else:
+            self.diary.addItem(f"{generation}世代：{message}")
+            self.diary.scrollToBottom()
+        self._last_observation = (start, generation, message)
 
     def pause_resume(self):
         if self.active:
@@ -170,6 +198,8 @@ class WorldUI(QWidget):
         self.pending.clear()
         self.followed_name = None
         self.follow_status.setText(self.follow_prompt)
+        self.diary.clear()
+        self._last_observation = None
         self.active = False
         self.capture_dir = None
         self.ui.btnWorldTick.setEnabled(True)

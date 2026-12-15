@@ -66,6 +66,45 @@ class GuiTests(unittest.TestCase):
             window.ui.btnReset.click()
             self.assertNotIn(new, window.follow_status.text())
 
+    def test_diary_starts_on_selection_and_groups_identical_ticks(self):
+        """Do not backfill; combine adjacent equal observations."""
+        with tempfile.TemporaryDirectory() as root:
+            window = self.start_blinker(root)
+            window.game_tick()
+            center = window.world.residents[(2, 2)].name
+            window.cells[(2, 2)].clicked.emit()
+            self.assertEqual(window.diary.count(), 0)
+            window.game_tick()
+            self.assertEqual(
+                window.diary.item(0).text(), f"2世代：{center}: 生存（維持）"
+            )
+            window.cells[(2, 2)].clicked.emit()
+            window.game_tick()
+            self.assertEqual(window.diary.count(), 1)
+            self.assertEqual(
+                window.diary.item(0).text(), f"2〜3世代：{center}: 生存（維持）"
+            )
+
+    def test_diary_retains_death_until_a_new_resident_is_selected(self):
+        """A rebirth in the same cell does not alter the old diary."""
+        with tempfile.TemporaryDirectory() as root:
+            window = self.start_blinker(root)
+            old = window.world.residents[(2, 1)].name
+            window.cells[(2, 1)].clicked.emit()
+            window.game_tick()
+            death = f"1世代：{old}: 死亡（過疎）"
+            self.assertEqual(window.diary.item(0).text(), death)
+            window.game_tick()
+            self.assertEqual(window.diary.count(), 1)
+            self.assertEqual(window.diary.item(0).text(), death)
+            new = window.world.residents[(2, 1)].name
+            window.cells[(2, 1)].clicked.emit()
+            self.assertEqual(window.diary.count(), 0)
+            window.game_tick()
+            self.assertEqual(window.diary.item(0).text(), f"3世代：{new}: 死亡（過疎）")
+            window.ui.btnReset.click()
+            self.assertEqual(window.diary.count(), 0)
+
     def test_gui_matches_actual_cli_for_three_frames(self):
         from GUI.pictui_call import WorldUI
 
