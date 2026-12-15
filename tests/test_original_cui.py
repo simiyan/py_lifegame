@@ -107,34 +107,38 @@ class OriginalTerminalTests(unittest.TestCase):
                 system.assert_called_once_with(command)
                 self.assertEqual(output.getvalue().splitlines(), ["7世代", "101", "010"])
 
-    def test_script_defaults_and_repeats_frames(self):
-        class StopAfterSecondFrame(Exception):
+    def test_script_defaults_and_blinker_evolves_for_two_ticks(self):
+        class StopAfterThirdFrame(Exception):
             pass
 
-        seed = [int(index // 10 == index % 10) for index in range(100)]
+        horizontal = [(5, 4), (5, 5), (5, 6)]
+        vertical = [(4, 5), (5, 5), (6, 5)]
+
+        def frame(positions):
+            return [
+                "".join("1" if (r, c) in positions else "0" for c in range(10))
+                for r in range(10)
+            ]
+
+        first = frame(horizontal)
+        seed = [int(value) for row in first for value in row]
         output = io.StringIO()
         with (
             patch("lives.random.randint", side_effect=seed),
             patch("life_controller.os.system"),
-            patch("time.sleep", side_effect=[None, StopAfterSecondFrame]) as sleep,
+            patch("time.sleep", side_effect=[None, None, StopAfterThirdFrame]) as sleep,
             contextlib.redirect_stdout(output),
         ):
-            with self.assertRaises(StopAfterSecondFrame):
+            with self.assertRaises(StopAfterThirdFrame):
                 runpy.run_path(str(CUI / "mkWorld.py"), run_name="__main__")
 
-        lines = output.getvalue().splitlines()
-        self.assertEqual(len(lines), 22)
-        self.assertEqual(lines[0], "1世代")
         self.assertEqual(
-            lines[1:11], ["0" * i + "1" + "0" * (9 - i) for i in range(10)]
+            output.getvalue().splitlines(),
+            ["1世代", *first, "2世代", *frame(vertical), "3世代", *first],
         )
-        self.assertEqual(lines[11], "2世代")
-        # Do not bless the current all-dead second board.
-        self.assertEqual([call.args for call in sleep.call_args_list], [(0.1,), (0.1,)])
+        self.assertEqual(sleep.call_args_list, [call(0.1)] * 3)
 
-    # The controller currently counts neighbors but never calls change_status.
-    @unittest.expectedFailure
-    def test_block_should_survive_full_tick__known_defect(self):
+    def test_block_survives_full_tick(self):
         world, board = fixed_board([[0, 0, 0], [0, 1, 1], [0, 1, 1]])
         updated = world.go2next_generation(world.tell_around_status(board))
         self.assertEqual(board_status(updated), [[0, 0, 0], [0, 1, 1], [0, 1, 1]])

@@ -35,9 +35,9 @@ class controller:
 
                 sum_status = self.hear_status(around_places, lives, life_place)
 
-                # 次状態の計算は無効のまま。状態変化の理由表示は未実装。
-                # Next-state calculation remains disabled. Reasons are not shown yet.
-                # change_result = objLives.change_status(sum_status)
+                # 次状態を計算して保持する。状態変化の理由表示は未実装。
+                # Store the next state. Reasons are not displayed yet.
+                objLives.change_status(sum_status)
 
         return lives
 
