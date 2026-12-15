@@ -2,6 +2,18 @@
 
 Lifegame-GUI with python
 
+## 初代ライフゲームの履歴 / Original Life Game snapshots
+
+いずれも住人モデル導入前の保存点です。リンクはブランチ名ではなく、当時のコミットに固定しています。
+
+| 時代 | 保存点 | 内容 |
+| --- | --- | --- |
+| 分離時代（CUI・GUIが別ブランチ） | [CUI](https://github.com/simiyan/py_lifegame/tree/8bc2cf6cfe30c598e0bfbf143ad5c98a88050708) / [GUI](https://github.com/simiyan/py_lifegame/tree/8e4d24c86af6a6b3fc3375f21284338074edae68) | CUIは世代更新の修正と回帰テストを含む世代交代前の版。GUIは当時の `GUIfixed`。 |
+| 合成時代（住人なし） | [CUI＋GUI](https://github.com/simiyan/py_lifegame/tree/fbd16a81bdf86273377a44a3555d19430dbb39a8) | 従来のGUIを修正済みのCUIにつなぎ、世代更新を共用。[起動方法と来歴](https://github.com/simiyan/py_lifegame/blob/fbd16a81bdf86273377a44a3555d19430dbb39a8/ARCHIVE.md)。 |
+
+初代の設計・実装は simiyan。コメント整理、回帰テスト、オーナー指示による修正、GUI接続はほたる（OpenAI）。
+
+
 ## 0.このreadmeについて
 
 下記内容を記載する.随時追加.
