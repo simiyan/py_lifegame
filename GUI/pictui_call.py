@@ -6,7 +6,8 @@ from pathlib import Path
 
 from PySide6 import QtCore, QtGui
 from PySide6.QtWidgets import (
-    QApplication, QLabel, QListWidget, QPushButton, QWidget,
+    QApplication, QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea,
+    QVBoxLayout, QWidget,
 )
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
@@ -38,32 +39,38 @@ class WorldUI(QWidget):
         self.ui = Ui_Dialog()
         self.ui.setupUi(self)
         self.setWindowTitle("ライフゲーム")
-        self.resize(max(450, width * self.cell_size + 20),
-                    height * self.cell_size + 265)
         self.follow_status = QLabel(self.follow_prompt, self)
         self.follow_status.setAccessibleName("住人の追跡")
-        self.follow_status.setGeometry(10, 61, 410, 24)
-        self.ui.txtLifeStatus.move(self.ui.txtLifeStatus.x(), 88)
-        diary_title = QLabel("観察日誌", self)
-        diary_title.setGeometry(10, 160, 300, 20)
+        self.follow_status.setWordWrap(True)
         self.diary = QListWidget(self)
         self.diary.setAccessibleName("観察日誌")
-        self.diary.setGeometry(10, 181, 411, 64)
+        self.diary.setWordWrap(True)
+        self.step_button = QPushButton("1世代進める", self)
+        self.run_status = QLabel(self)
+        self.board = QWidget(self)
+        self.board.setFixedSize(width * self.cell_size, height * self.cell_size)
+        self.board_scroll = QScrollArea(self)
+        self.board_scroll.setAccessibleName("盤面")
+        self.board_scroll.setWidget(self.board)
+        self.board_scroll.setAlignment(QtCore.Qt.AlignmentFlag.AlignCenter)
+        self._layout_controls()
+        self.resize(860, 630)
         self.ui.txtLifeStatus.document().setMaximumBlockCount(1500)
         self.ui.cmbInitialData.clear()
         self.ui.cmbInitialData.addItem("ランダム", "random")
         self.ui.cmbInitialData.addItem("ブリンカー", "blinker")
-        self.ui.btnRandomSet.setText("初期配置")
         self.pixmaps = {
             False: QtGui.QPixmap(str(ROOT / "resources" / "batsu25.png")),
             True: QtGui.QPixmap(str(ROOT / "resources" / "maru25.png")),
         }
+        self.pixmaps[False] = self._muted_pixmap(self.pixmaps[False])
+        self.followed_pixmap = self._outlined_pixmap(self.pixmaps[True])
         for row in range(height):
             for col in range(width):
                 pos = (row, col)
-                label = QLabel_Clickable(self)
-                label.setGeometry(10 + col * self.cell_size,
-                                  250 + row * self.cell_size,
+                label = QLabel_Clickable(self.board)
+                label.setGeometry(col * self.cell_size,
+                                  row * self.cell_size,
                                   self.cell_size, self.cell_size)
                 label.clicked.connect(lambda pos=pos: self.cell_clicked(pos))
                 self.cells[pos] = label
@@ -76,18 +83,85 @@ class WorldUI(QWidget):
         self.ui.btnStopPause.clicked.connect(self.pause_resume)
         self.ui.btnReset.clicked.connect(self.reset)
         self.ui.btnStopPause.setEnabled(False)
-        self.step_button = QPushButton("1世代進める", self)
-        self.step_button.setGeometry(320, 158, 100, 23)
         self.step_button.clicked.connect(self.step_once)
-        self._refresh_step_button()
+        self._refresh_controls()
         self.render()
+
+    def _layout_controls(self):
+        """Keep the play controls together and the diary beside the board."""
+        status = QHBoxLayout()
+        self.ui.lblWorldNoText.setText("実行回：")
+        for label in (self.ui.lblWorldNoText, self.ui.lblWorldNo,
+                      self.ui.lblGeneration, self.run_status):
+            status.addWidget(label)
+        status.addStretch()
+        self.ui.chkRemovePict.setText("動画の保存後に画像を削除")
+        status.addWidget(self.ui.chkRemovePict)
+
+        controls = QHBoxLayout()
+        self.ui.btnWorldTick.setText("開始")
+        self.ui.btnRandomSet.setText("配置する")
+        self.ui.btnReset.setText("リセット")
+        self.ui.cmbInitialData.setAccessibleName("初期配置のパターン")
+        for widget in (self.ui.cmbInitialData, self.ui.btnRandomSet,
+                       self.ui.btnWorldTick, self.ui.btnStopPause,
+                       self.step_button, self.ui.btnReset):
+            controls.addWidget(widget)
+        controls.addStretch()
+
+        inspector = QWidget(self)
+        inspector.setMinimumWidth(210)
+        inspector.setMaximumWidth(320)
+        panel = QVBoxLayout(inspector)
+        panel.setContentsMargins(0, 0, 0, 0)
+        panel.addWidget(QLabel("観察日誌", inspector))
+        panel.addWidget(self.follow_status)
+        panel.addWidget(self.diary, 3)
+        label = QLabel("世界の出来事", inspector)
+        label.setBuddy(self.ui.txtLifeStatus)
+        panel.addWidget(label)
+        self.ui.txtLifeStatus.setAccessibleName("世界の出来事")
+        panel.addWidget(self.ui.txtLifeStatus, 2)
+
+        body = QHBoxLayout()
+        body.addWidget(self.board_scroll, 2)
+        body.addWidget(inspector, 1)
+        layout = QVBoxLayout(self)
+        layout.addLayout(status)
+        layout.addLayout(controls)
+        layout.addLayout(body, 1)
+
+    @staticmethod
+    def _muted_pixmap(pixmap):
+        """Keep the cross shape, but give live cells more visual weight."""
+        muted = QtGui.QPixmap(pixmap.size())
+        muted.fill(QtCore.Qt.GlobalColor.transparent)
+        painter = QtGui.QPainter(muted)
+        painter.setOpacity(0.30)
+        painter.drawPixmap(0, 0, pixmap)
+        painter.end()
+        return muted
+
+    @staticmethod
+    def _outlined_pixmap(pixmap):
+        """Mark the selected life by shape and contrast, not color alone."""
+        selected = QtGui.QPixmap(pixmap)
+        painter = QtGui.QPainter(selected)
+        painter.setPen(QtGui.QPen(QtGui.QColor("white"), 3))
+        bounds = selected.rect().adjusted(1, 1, -2, -2)
+        painter.drawRect(bounds)
+        painter.setPen(QtGui.QPen(QtGui.QColor("#20242c"), 1))
+        painter.drawRect(bounds)
+        painter.end()
+        return selected
 
     def render(self):
         self.ui.lblGeneration.setText(f"{self.world.generation}世代")
         for pos, label in self.cells.items():
             resident = self.world.residents.get(pos)
             alive = resident is not None if self.active else pos in self.pending
-            label.setPixmap(self.pixmaps[alive])
+            following = resident is not None and resident.name == self.followed_name
+            label.setPixmap(self.followed_pixmap if following else self.pixmaps[alive])
             label.setToolTip(
                 f"{resident.name}（{resident.born_at}世代に誕生）" if resident else ""
             )
@@ -110,6 +184,7 @@ class WorldUI(QWidget):
             self.follow_status.setText(
                 f"追跡中：{resident.name}（{resident.born_at}世代に誕生）"
             )
+            self.render()
 
     def toggle_cell(self, pos):
         if not self.active:
@@ -144,7 +219,7 @@ class WorldUI(QWidget):
             self.capture_dir = None
         self.render()
         self.timer.start()
-        self._refresh_step_button()
+        self._refresh_controls()
 
     def game_tick(self):
         if not self.active:
@@ -170,7 +245,7 @@ class WorldUI(QWidget):
                 self.ui.txtLifeStatus.append(f"画像を保存できません: {path.name}")
                 # Keep any previously captured images available for export.
                 self.timer.stop()
-                self._refresh_step_button()
+                self._refresh_controls()
 
     def _record_observation(self, generation: int, message: str) -> None:
         """Add an event or extend the last identical adjacent entry.
@@ -197,11 +272,19 @@ class WorldUI(QWidget):
                 self.timer.stop()
             else:
                 self.timer.start()
-            self._refresh_step_button()
+            self._refresh_controls()
 
-    def _refresh_step_button(self):
-        """Allow manual steps only after starting and while paused."""
-        self.step_button.setEnabled(self.active and not self.timer.isActive())
+    def _refresh_controls(self):
+        """Keep state, button labels, and available actions in sync."""
+        running = self.timer.isActive()
+        paused = self.active and not running
+        self.step_button.setEnabled(paused)
+        self.ui.btnStopPause.setText("再開" if paused else "一時停止")
+        self.ui.cmbInitialData.setEnabled(not self.active)
+        if self.active:
+            self.run_status.setText("自動進行中" if running else "一時停止中")
+        else:
+            self.run_status.setText("初期配置")
 
     def step_once(self):
         """Advance using the usual tick without restarting automatic play."""
@@ -223,7 +306,7 @@ class WorldUI(QWidget):
         self.ui.btnWorldTick.setEnabled(True)
         self.ui.btnRandomSet.setEnabled(True)
         self.ui.btnStopPause.setEnabled(False)
-        self._refresh_step_button()
+        self._refresh_controls()
         self.render()
         if message:
             self.ui.txtLifeStatus.append(message)
@@ -250,7 +333,19 @@ class WorldUI(QWidget):
                 frame = cv2.imread(str(image))
                 if frame is None:
                     return f"一部の画像を読み込めません。画像は保持: {self.capture_dir}"
-                writer.write(cv2.resize(frame, size))
+                # Keep cells square even if the window was resized mid-run.
+                target_width, target_height = size
+                height, width = frame.shape[:2]
+                scale = min(target_width / width, target_height / height)
+                frame_width = max(1, round(width * scale))
+                frame_height = max(1, round(height * scale))
+                left = (target_width - frame_width) // 2
+                top = (target_height - frame_height) // 2
+                fitted = cv2.resize(frame, (frame_width, frame_height))
+                writer.write(cv2.copyMakeBorder(
+                    fitted, top, target_height - frame_height - top,
+                    left, target_width - frame_width - left, cv2.BORDER_CONSTANT,
+                ))
         except cv2.error as error:
             return f"動画保存に失敗しました。画像は保持: {error}"
         finally:

@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
 try:
-    from PySide6.QtWidgets import QApplication
+    from PySide6.QtWidgets import QApplication, QPushButton
 except ImportError:
     QApplication = None
 
@@ -163,6 +163,63 @@ class GuiTests(unittest.TestCase):
             self.assertTrue(window.step_button.isEnabled())
             self.assertIn("画像を保存できません", window.ui.txtLifeStatus.toPlainText())
             self.assertEqual(first_frame.read_bytes(), saved_bytes)
+
+    def test_controls_explain_available_actions(self):
+        """Show the current state and the next action in Japanese."""
+        from GUI.pictui_call import WorldUI
+
+        with tempfile.TemporaryDirectory() as root:
+            window = WorldUI(5, 5, capture_root=root)
+            self.addCleanup(window.close)
+            self.assertEqual(window.run_status.text(), "初期配置")
+            self.assertEqual(window.ui.btnWorldTick.text(), "開始")
+            window.ui.btnWorldTick.click()
+            self.assertEqual(window.run_status.text(), "自動進行中")
+            self.assertEqual(window.ui.btnStopPause.text(), "一時停止")
+            window.ui.btnStopPause.click()
+            self.assertEqual(window.run_status.text(), "一時停止中")
+            self.assertEqual(window.ui.btnStopPause.text(), "再開")
+            window.step_button.click()
+            self.assertEqual(window.run_status.text(), "一時停止中")
+            window.ui.btnReset.click()
+            self.assertEqual(window.run_status.text(), "初期配置")
+
+    def test_small_window_keeps_board_and_observer_reachable(self):
+        """Scrolling the board never pushes the controls or diary off screen."""
+        from GUI.pictui_call import WorldUI
+
+        with tempfile.TemporaryDirectory() as root:
+            window = WorldUI(capture_root=root)
+            self.addCleanup(window.close)
+            window.show()
+            window.resize(580, 400)
+            self.app.processEvents()
+            last_cell = window.cells[(19, 19)]
+            window.board_scroll.ensureWidgetVisible(last_cell, 0, 0)
+            viewport = window.board_scroll.viewport()
+            corner = last_cell.mapTo(viewport, last_cell.rect().bottomRight())
+            self.assertTrue(viewport.rect().contains(corner))
+            buttons = [button for button in window.findChildren(QPushButton)
+                       if button.text() == "1世代進める"]
+            self.assertEqual(buttons, [window.step_button])
+            self.assertLess(window.step_button.geometry().bottom(),
+                            window.board_scroll.geometry().top())
+            for widget in (window.diary, window.step_button):
+                point = widget.mapTo(window, widget.rect().bottomRight())
+                self.assertTrue(window.rect().contains(point))
+
+    def test_following_marks_the_resident_not_the_address(self):
+        """The outline appears immediately and disappears at death."""
+        with tempfile.TemporaryDirectory() as root:
+            window = self.start_blinker(root)
+            cell = window.cells[(2, 1)]
+            normal = cell.pixmap().toImage()
+            cell.clicked.emit()
+            self.assertNotEqual(cell.pixmap().toImage(), normal)
+            window.step_button.click()
+            window.step_button.click()
+            self.assertEqual(cell.pixmap().toImage(), normal)
+            self.assertIn("追跡終了", window.follow_status.text())
 
     def test_gui_matches_actual_cli_for_three_frames(self):
         from GUI.pictui_call import WorldUI
