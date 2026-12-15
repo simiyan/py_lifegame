@@ -20,6 +20,52 @@ class GuiTests(unittest.TestCase):
     def setUpClass(cls):
         cls.app = QApplication.instance() or QApplication([])
 
+    def start_blinker(self, root):
+        """Start the deterministic fixture through the Qt controls."""
+        from GUI.pictui_call import WorldUI
+
+        window = WorldUI(5, 5, capture_root=root)
+        self.addCleanup(window.close)
+        window.ui.cmbInitialData.setCurrentIndex(1)
+        window.ui.btnRandomSet.click()
+        window.ui.btnWorldTick.click()
+        window.ui.btnStopPause.click()
+        return window
+
+    def test_followed_center_keeps_its_identity_across_ticks(self):
+        """A stable survivor retains its name and shows why it lives."""
+        with tempfile.TemporaryDirectory() as root:
+            window = self.start_blinker(root)
+            center = window.world.residents[(2, 2)].name
+            window.cells[(2, 2)].clicked.emit()
+            self.assertIn(center, window.follow_status.text())
+            window.cells[(0, 0)].clicked.emit()
+            for generation in (1, 2):
+                window.game_tick()
+                message = window.follow_status.text()
+                self.assertIn(f"{generation}世代", message)
+                self.assertIn(f"{center}: 生存（維持）", message)
+            self.assertNotIn("生存", window.ui.txtLifeStatus.toPlainText())
+
+    def test_following_ends_at_death_and_does_not_adopt_a_rebirth(self):
+        """Death stays visible; a later life at that address is not selected."""
+        with tempfile.TemporaryDirectory() as root:
+            window = self.start_blinker(root)
+            old = window.world.residents[(2, 1)].name
+            window.cells[(2, 1)].clicked.emit()
+            window.game_tick()
+            message = window.follow_status.text()
+            self.assertIn(f"{old}: 死亡（過疎）", message)
+            self.assertIn("追跡終了", message)
+            window.game_tick()
+            new = window.world.residents[(2, 1)].name
+            self.assertNotEqual(new, old)
+            self.assertEqual(window.follow_status.text(), message)
+            window.cells[(2, 1)].clicked.emit()
+            self.assertIn(new, window.follow_status.text())
+            window.ui.btnReset.click()
+            self.assertNotIn(new, window.follow_status.text())
+
     def test_gui_matches_actual_cli_for_three_frames(self):
         from GUI.pictui_call import WorldUI
 

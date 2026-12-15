@@ -5,7 +5,7 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6 import QtCore, QtGui
-from PySide6.QtWidgets import QApplication, QWidget
+from PySide6.QtWidgets import QApplication, QLabel, QWidget
 
 ROOT = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent.parent))
 if __package__:
@@ -21,6 +21,7 @@ from lifegame.world import World, initial_positions
 
 class WorldUI(QWidget):
     cell_size = 25
+    follow_prompt = "追跡：開始後に住人をクリック"
 
     def __init__(self, width=20, height=20, parent=None, capture_root=None):
         super().__init__(parent)
@@ -30,11 +31,16 @@ class WorldUI(QWidget):
         self.capture_dir = None
         self.capture_root = Path(capture_root or "my_life_diary")
         self.cells = {}
+        self.followed_name = None
         self.ui = Ui_Dialog()
         self.ui.setupUi(self)
         self.setWindowTitle("ライフゲーム")
         self.resize(max(450, width * self.cell_size + 20),
-                    height * self.cell_size + 150)
+                    height * self.cell_size + 180)
+        self.follow_status = QLabel(self.follow_prompt, self)
+        self.follow_status.setAccessibleName("住人の追跡")
+        self.follow_status.setGeometry(10, 61, 410, 24)
+        self.ui.txtLifeStatus.move(self.ui.txtLifeStatus.x(), 88)
         self.ui.txtLifeStatus.document().setMaximumBlockCount(1500)
         self.ui.cmbInitialData.clear()
         self.ui.cmbInitialData.addItem("ランダム", "random")
@@ -49,9 +55,9 @@ class WorldUI(QWidget):
                 pos = (row, col)
                 label = QLabel_Clickable(self)
                 label.setGeometry(10 + col * self.cell_size,
-                                  135 + row * self.cell_size,
+                                  164 + row * self.cell_size,
                                   self.cell_size, self.cell_size)
-                label.clicked.connect(lambda pos=pos: self.toggle_cell(pos))
+                label.clicked.connect(lambda pos=pos: self.cell_clicked(pos))
                 self.cells[pos] = label
 
         self.timer = QtCore.QTimer(self)
@@ -72,6 +78,23 @@ class WorldUI(QWidget):
             label.setPixmap(self.pixmaps[alive])
             label.setToolTip(
                 f"{resident.name}（{resident.born_at}世代に誕生）" if resident else ""
+            )
+
+    def cell_clicked(self, pos):
+        """Edit the seed before Start or follow a live resident afterwards.
+
+        Args:
+            pos: Clicked cell as a (row, column) pair.
+        """
+        if not self.active:
+            self.toggle_cell(pos)
+            return
+
+        resident = self.world.residents.get(pos)
+        if resident is not None:
+            self.followed_name = resident.name
+            self.follow_status.setText(
+                f"追跡中：{resident.name}（{resident.born_at}世代に誕生）"
             )
 
     def toggle_cell(self, pos):
@@ -114,8 +137,17 @@ class WorldUI(QWidget):
         events = self.world.step()
         self.render()
         for event in events:
-            if event.action != "生存":
-                self.ui.txtLifeStatus.append(event.message())
+            if event.action != "生存" or event.name == self.followed_name:
+                message = event.message()
+                if event.action != "生存":
+                    self.ui.txtLifeStatus.append(message)
+                if event.name == self.followed_name:
+                    if event.action == "死亡":
+                        self.followed_name = None
+                        message += "／追跡終了"
+                    self.follow_status.setText(
+                        f"{self.world.generation}世代：{message}"
+                    )
         if self.capture_dir:
             path = self.capture_dir / f"{self.world.generation:09d}.jpg"
             if not self.grab().save(str(path)):
@@ -136,6 +168,8 @@ class WorldUI(QWidget):
         message = self.save_video()
         self.world = World(self.world.width, self.world.height)
         self.pending.clear()
+        self.followed_name = None
+        self.follow_status.setText(self.follow_prompt)
         self.active = False
         self.capture_dir = None
         self.ui.btnWorldTick.setEnabled(True)
