@@ -35,6 +35,22 @@ git worktree add --detach ../py_lifegame-combined fbd16a81bdf86273377a44a3555d19
 
 見終わったら、未保存の変更がないことを確認して、たとえば `git worktree remove ../py_lifegame-combined` で追加した作業フォルダを片付けられます。
 
+### 保存点にタグを付ける
+
+上と同じ `git fetch` を済ませてから、各コミットにローカルタグを付けます。
+
+```sh
+git tag history/split-cui 8bc2cf6cfe30c598e0bfbf143ad5c98a88050708
+git tag history/split-gui 8e4d24c86af6a6b3fc3375f21284338074edae68
+git tag history/combined-no-residents fbd16a81bdf86273377a44a3555d19430dbb39a8
+```
+
+GitHubにも反映するなら、書き込み権限で認証したうえで、この3つのタグだけを送ります。ブランチは更新されません。
+
+```sh
+git push --atomic origin refs/tags/history/split-cui refs/tags/history/split-gui refs/tags/history/combined-no-residents
+```
+
 ## 0.このreadmeについて
 
 下記内容を記載する.随時追加.
