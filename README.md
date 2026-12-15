@@ -14,6 +14,27 @@ Lifegame-GUI with python
 初代の設計・実装は simiyan。コメント整理、回帰テスト、オーナー指示による修正、GUI接続はほたる（OpenAI）。
 
 
+### コミットIDで当時の版を開く
+
+タグは不要です。このリポジトリのクローン内で、まず履歴を取得します。
+
+```sh
+git fetch origin master GUIfixed archive/original-cui-gui
+```
+
+見たい版の行だけ実行します。今の作業ブランチは切り替えず、別フォルダに当時のコードを展開します。
+
+```sh
+# 分離時代：CUI
+git worktree add --detach ../py_lifegame-split-cui 8bc2cf6cfe30c598e0bfbf143ad5c98a88050708
+# 分離時代：GUI
+git worktree add --detach ../py_lifegame-split-gui 8e4d24c86af6a6b3fc3375f21284338074edae68
+# 合成時代：CUI＋GUI（住人なし）
+git worktree add --detach ../py_lifegame-combined fbd16a81bdf86273377a44a3555d19430dbb39a8
+```
+
+見終わったら、未保存の変更がないことを確認して、たとえば `git worktree remove ../py_lifegame-combined` で追加した作業フォルダを片付けられます。
+
 ## 0.このreadmeについて
 
 下記内容を記載する.随時追加.
