@@ -8,17 +8,40 @@ Position = tuple[int, int]
 NAMES = ("椿", "葵", "柊", "楓", "桜", "蓮", "菫", "萩")
 
 
+PATTERN_LABELS = {
+    "random": "ランダム",
+    "blinker": "ブリンカー",
+    "glider": "グライダー",
+}
+FIXED_PATTERNS = {
+    "blinker": ((0, -1), (0, 0), (0, 1)),
+    # This orientation travels down and right through births and deaths.
+    "glider": ((-1, 0), (0, 1), (1, -1), (1, 0), (1, 1)),
+}
+
+
 def initial_positions(width: int, height: int, pattern="random", seed=None):
-    if pattern == "blinker":
-        if width < 3 or height < 3:
-            raise ValueError("ブリンカーには3×3以上の盤面が必要です。")
-        row, col = height // 2, width // 2
-        return {(row, c) for c in range(col - 1, col + 2)}
+    """Return a centered preset or a random starting population.
+
+    Args:
+        width: Number of columns.
+        height: Number of rows.
+        pattern: A key in PATTERN_LABELS.
+        seed: Optional random seed; ignored for deterministic presets.
+
+    Raises:
+        ValueError: If the pattern is unknown or does not fit.
+    """
     if pattern == "random":
         rng = random.Random(seed)
         return {(r, c) for r in range(height) for c in range(width)
                 if rng.randrange(2)}
-    raise ValueError(f"不明な初期パターン: {pattern}")
+    if pattern not in FIXED_PATTERNS:
+        raise ValueError(f"不明な初期パターン: {pattern}")
+    if width < 3 or height < 3:
+        raise ValueError(f"{PATTERN_LABELS[pattern]}には3×3以上の盤面が必要です。")
+    row, col = height // 2, width // 2
+    return {(row + dr, col + dc) for dr, dc in FIXED_PATTERNS[pattern]}
 
 
 @dataclass(frozen=True)

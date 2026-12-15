@@ -221,6 +221,35 @@ class GuiTests(unittest.TestCase):
             self.assertEqual(cell.pixmap().toImage(), normal)
             self.assertIn("追跡終了", window.follow_status.text())
 
+    def test_glider_matches_cli_at_start_and_after_four_manual_steps(self):
+        from GUI.pictui_call import WorldUI
+
+        with tempfile.TemporaryDirectory() as root:
+            window = WorldUI(8, 6, capture_root=root)
+            self.addCleanup(window.close)
+            index = window.ui.cmbInitialData.findData("glider")
+            self.assertGreaterEqual(index, 0)
+            self.assertEqual(window.ui.cmbInitialData.itemText(index), "グライダー")
+            window.ui.cmbInitialData.setCurrentIndex(index)
+            window.ui.btnRandomSet.click()
+            self.assertEqual(len(window.pending), 5)
+            window.ui.btnWorldTick.click()
+            window.ui.btnStopPause.click()
+            initial = window.world.render().splitlines()
+            for _ in range(4):
+                window.step_button.click()
+            cli = subprocess.run(
+                [sys.executable, str(Path(__file__).resolve().parents[1] / "CUI" / "mkWorld.py"),
+                 "--width", "8", "--height", "6", "--pattern", "glider",
+                 "--steps", "4", "--interval", "0"],
+                check=True, capture_output=True, encoding="utf-8", timeout=5,
+            )
+            lines = cli.stdout.splitlines()
+            self.assertEqual(lines[1:7], initial)
+            last = lines.index("4世代")
+            self.assertEqual(window.ui.lblGeneration.text(), "4世代")
+            self.assertEqual(lines[last + 1:last + 7], window.world.render().splitlines())
+
     def test_gui_matches_actual_cli_for_three_frames(self):
         from GUI.pictui_call import WorldUI
 

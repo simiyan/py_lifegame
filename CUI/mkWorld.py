@@ -6,7 +6,7 @@ from pathlib import Path
 if not __package__:
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from lifegame.world import World, initial_positions
+from lifegame.world import PATTERN_LABELS, World, initial_positions
 
 
 def life_game(x: int, y: int, *, steps=None, interval=0.1,
@@ -37,7 +37,7 @@ def main():
     parser.add_argument("--steps", type=int)
     parser.add_argument("--interval", type=float, default=0.1)
     parser.add_argument("--seed", type=int)
-    parser.add_argument("--pattern", choices=("random", "blinker"), default="random")
+    parser.add_argument("--pattern", choices=PATTERN_LABELS, default="random")
     parser.add_argument("--show-survivors", action="store_true")
     args = parser.parse_args()
     if (args.steps is not None and args.steps < 0) or args.interval < 0:

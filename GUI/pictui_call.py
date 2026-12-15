@@ -19,7 +19,7 @@ else:
     from pictbox import Ui_Dialog
     from QLabel_Clickable import QLabel_Clickable
 
-from lifegame.world import World, initial_positions
+from lifegame.world import PATTERN_LABELS, World, initial_positions
 
 
 class WorldUI(QWidget):
@@ -57,8 +57,8 @@ class WorldUI(QWidget):
         self.resize(860, 630)
         self.ui.txtLifeStatus.document().setMaximumBlockCount(1500)
         self.ui.cmbInitialData.clear()
-        self.ui.cmbInitialData.addItem("ランダム", "random")
-        self.ui.cmbInitialData.addItem("ブリンカー", "blinker")
+        for pattern, label in PATTERN_LABELS.items():
+            self.ui.cmbInitialData.addItem(label, pattern)
         self.pixmaps = {
             False: QtGui.QPixmap(str(ROOT / "resources" / "batsu25.png")),
             True: QtGui.QPixmap(str(ROOT / "resources" / "maru25.png")),

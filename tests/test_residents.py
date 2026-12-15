@@ -4,7 +4,7 @@ import unittest
 from itertools import product
 from pathlib import Path
 
-from lifegame.world import World
+from lifegame.world import World, initial_positions
 from lifegame.residents import next_state
 
 
@@ -62,6 +62,22 @@ class ResidentTests(unittest.TestCase):
                 world.step()
                 with self.subTest(size=(height, width), bits=bits):
                     self.assertEqual(set(world.residents), expected)
+
+    def test_glider_translates_one_cell_diagonally_after_four_generations(self):
+        world = World(8, 6)
+        start = initial_positions(8, 6, "glider")
+        self.assertEqual(start, {(2, 4), (3, 5), (4, 3), (4, 4), (4, 5)})
+        world.seed(start)
+        for _ in range(4):
+            world.step()
+        self.assertEqual(set(world.residents), {(r + 1, c + 1) for r, c in start})
+
+    def test_glider_requires_room_for_its_initial_shape(self):
+        self.assertEqual(len(initial_positions(3, 3, "glider")), 5)
+        for width, height in ((2, 3), (3, 2)):
+            with self.subTest(width=width, height=height):
+                with self.assertRaisesRegex(ValueError, "グライダーには3×3以上"):
+                    initial_positions(width, height, "glider")
 
     def test_cli(self):
         entry = Path(__file__).resolve().parents[1] / "CUI" / "mkWorld.py"
